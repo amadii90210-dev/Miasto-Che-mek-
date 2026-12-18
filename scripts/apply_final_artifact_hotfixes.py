@@ -32,6 +32,8 @@ MOTOR_ROAD_KINDS = {
     "service",
     "track",
 }
+RESIDENTIAL_ROAD_KINDS = {"residential", "service", "unclassified", "living_street", "tertiary", "secondary"}
+YARD_POINT_SOURCE = "residential-yard-v1"
 
 BATA_CHIMNEY_PATCH = r"""
 {
@@ -201,6 +203,280 @@ def crossing_line_points(road: dict) -> list[tuple[float, float]]:
     return list(zip(coords[::2], coords[1::2]))
 
 
+def polygon_centroid(polygon: list[tuple[float, float]]) -> tuple[float, float]:
+    area_twice = 0.0
+    x_sum = z_sum = 0.0
+    for (x1, z1), (x2, z2) in zip(polygon, polygon[1:] + polygon[:1]):
+        cross = x1 * z2 - x2 * z1
+        area_twice += cross
+        x_sum += (x1 + x2) * cross
+        z_sum += (z1 + z2) * cross
+    if abs(area_twice) < 1e-8:
+        return (
+            sum(point[0] for point in polygon) / len(polygon),
+            sum(point[1] for point in polygon) / len(polygon),
+        )
+    return x_sum / (3.0 * area_twice), z_sum / (3.0 * area_twice)
+
+
+def point_in_polygon(x: float, z: float, polygon: list[tuple[float, float]]) -> bool:
+    inside = False
+    previous = polygon[-1]
+    for current in polygon:
+        if (current[1] > z) != (previous[1] > z):
+            crossing_x = (previous[0] - current[0]) * (z - current[1]) / (previous[1] - current[1]) + current[0]
+            if x < crossing_x:
+                inside = not inside
+        previous = current
+    return inside
+
+
+def spatial_grid(items: list[tuple], cell_size: float, bounds: tuple[float, float, float, float]) -> dict[tuple[int, int], list[tuple]]:
+    grid: dict[tuple[int, int], list[tuple]] = {}
+    x0, x1, z0, z1 = bounds
+    for item in items:
+        min_x, max_x, min_z, max_z = item[-1]
+        if max_x < x0 or min_x > x1 or max_z < z0 or min_z > z1:
+            continue
+        for gx in range(math.floor(min_x / cell_size), math.floor(max_x / cell_size) + 1):
+            for gz in range(math.floor(min_z / cell_size), math.floor(max_z / cell_size) + 1):
+                grid.setdefault((gx, gz), []).append(item)
+    return grid
+
+
+def nearby_grid_items(
+    grid: dict[tuple[int, int], list[tuple]],
+    x: float,
+    z: float,
+    radius: float,
+    cell_size: float,
+) -> list[tuple]:
+    gx, gz = math.floor(x / cell_size), math.floor(z / cell_size)
+    reach = math.ceil(radius / cell_size)
+    found: dict[int, tuple] = {}
+    for ix in range(gx - reach, gx + reach + 1):
+        for iz in range(gz - reach, gz + reach + 1):
+            for item in grid.get((ix, iz), ()):
+                found[id(item)] = item
+    return list(found.values())
+
+
+def residential_yard_points(data: dict) -> list[dict[str, float | str]]:
+    existing = [point for point in data["points"] if point.get("src") == YARD_POINT_SOURCE]
+    if existing:
+        counts = {kind: sum(point.get("k") == kind for point in existing) for kind in (
+            "bench",
+            "residential_postbox",
+            "bin",
+            "recycling",
+        )}
+        if counts["bench"] < 35 or counts["residential_postbox"] != counts["bench"]:
+            raise SystemExit(f"ERROR: unexpected residential-yard detail set: {counts}.")
+        return []
+
+    all_roads: list[tuple] = []
+    frontage_roads: list[tuple] = []
+    road_bounds = data["bounds"]
+    for road in data["roads"]:
+        kind = road.get("k")
+        if not isinstance(kind, str):
+            continue
+        coords = crossing_line_points(road)
+        if len(coords) < 2:
+            continue
+        for a, b in zip(coords, coords[1:]):
+            dx, dz = b[0] - a[0], b[1] - a[1]
+            length_squared = dx * dx + dz * dz
+            if length_squared < 0.04:
+                continue
+            bounds = (min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1]))
+            segment = (a, b, dx, dz, length_squared, kind, bounds)
+            if kind in MOTOR_ROAD_KINDS or kind in {"footway", "path", "pedestrian", "cycleway", "steps"}:
+                all_roads.append(segment)
+            if kind in RESIDENTIAL_ROAD_KINDS:
+                frontage_roads.append(segment)
+    all_road_grid = spatial_grid(all_roads, 72.0, tuple(road_bounds.values()))
+    frontage_grid = spatial_grid(frontage_roads, 72.0, tuple(road_bounds.values()))
+
+    buildings: list[tuple] = []
+    for building in data["buildings"]:
+        coords = building.get("p", [])
+        if len(coords) < 6 or len(coords) % 2:
+            continue
+        polygon = list(zip(coords[::2], coords[1::2]))
+        xs, zs = coords[::2], coords[1::2]
+        bounds = (min(xs), max(xs), min(zs), max(zs))
+        buildings.append((building, polygon, bounds))
+    building_grid = spatial_grid(buildings, 64.0, tuple(road_bounds.values()))
+
+    existing_points = data["points"]
+    existing_benches = [(point["x"], point["z"]) for point in existing_points if point.get("k") == "bench"]
+    existing_bins = [(point["x"], point["z"]) for point in existing_points if point.get("k") == "bin"]
+    existing_recycling = [(point["x"], point["z"]) for point in existing_points if point.get("k") == "recycling"]
+    existing_postboxes = [
+        (point["x"], point["z"])
+        for point in existing_points
+        if point.get("k") in {"post_box", "postbox", "post_office"}
+    ]
+
+    def nearest_frontage(x: float, z: float) -> tuple | None:
+        segments = nearby_grid_items(frontage_grid, x, z, 48.0, 72.0)
+        best = None
+        for a, b, dx, dz, denominator, kind, _ in segments:
+            distance, t = point_segment_distance(x, z, a, b)
+            if best is None or distance < best[0]:
+                length = math.sqrt(denominator)
+                best = (distance, a[0] + dx * t, a[1] + dz * t, dx / length, dz / length, kind)
+        return best
+
+    def clear_of_features(x: float, z: float, minimum_building_clearance: float = 2.0) -> bool:
+        for a, b, dx, dz, denominator, kind, _ in nearby_grid_items(all_road_grid, x, z, 9.0, 72.0):
+            distance = point_segment_distance(x, z, a, b)[0]
+            if kind in MOTOR_ROAD_KINDS:
+                half_width = {"secondary": 4.5, "tertiary": 3.5, "residential": 3.0, "living_street": 3.0}.get(kind, 2.4)
+                if distance < half_width + 1.8:
+                    return False
+            elif distance < 1.8:
+                return False
+        nearby_buildings = nearby_grid_items(building_grid, x, z, minimum_building_clearance + 2.0, 64.0)
+        for _, polygon, (min_x, max_x, min_z, max_z) in nearby_buildings:
+            if x < min_x - minimum_building_clearance or x > max_x + minimum_building_clearance:
+                continue
+            if z < min_z - minimum_building_clearance or z > max_z + minimum_building_clearance:
+                continue
+            if point_in_polygon(x, z, polygon) or point_polyline_distance(x, z, polygon) < minimum_building_clearance:
+                return False
+        return True
+
+    candidates = []
+    for building, polygon, _ in buildings:
+        if building.get("t") not in {"yes", "house", "detached", "bungalow", "residential", "allotment_house"}:
+            continue
+        center_x, center_z = polygon_centroid(polygon)
+        if not point_in_polygon(center_x, center_z, polygon):
+            center_x = sum(point[0] for point in polygon) / len(polygon)
+            center_z = sum(point[1] for point in polygon) / len(polygon)
+        road = nearest_frontage(center_x, center_z)
+        if road is None or not 5.0 <= road[0] <= 36.0:
+            continue
+        _, road_x, road_z, tangent_x, tangent_z, _ = road
+        front_x, front_z = road_x - center_x, road_z - center_z
+        front_length = math.hypot(front_x, front_z)
+        if front_length < 1e-4:
+            continue
+        front_x, front_z = front_x / front_length, front_z / front_length
+        front_extent = max((x - center_x) * front_x + (z - center_z) * front_z for x, z in polygon)
+        rear_extent = max(-(x - center_x) * front_x - (z - center_z) * front_z for x, z in polygon)
+
+        front = next(
+            (
+                (center_x + front_x * (front_extent + 2.6) + tangent_x * offset,
+                 center_z + front_z * (front_extent + 2.6) + tangent_z * offset)
+                for offset in (0.0, -1.6, 1.6, -3.2, 3.2)
+                if clear_of_features(
+                    center_x + front_x * (front_extent + 2.6) + tangent_x * offset,
+                    center_z + front_z * (front_extent + 2.6) + tangent_z * offset,
+                    1.1,
+                )
+            ),
+            None,
+        )
+        rear = next(
+            (
+                (center_x - front_x * (rear_extent + 3.0) + tangent_x * offset,
+                 center_z - front_z * (rear_extent + 3.0) + tangent_z * offset)
+                for offset in (0.0, -2.0, 2.0, -4.0, 4.0)
+                if clear_of_features(
+                    center_x - front_x * (rear_extent + 3.0) + tangent_x * offset,
+                    center_z - front_z * (rear_extent + 3.0) + tangent_z * offset,
+                    2.2,
+                )
+            ),
+            None,
+        )
+        if front is None or rear is None:
+            continue
+        if any(math.hypot(front[0] - x, front[1] - z) < 8.0 for x, z in existing_postboxes):
+            continue
+        if any(math.hypot(rear[0] - x, rear[1] - z) < 9.0 for x, z in existing_benches):
+            continue
+        candidates.append(
+            {
+                "id": int(building.get("id", 0)),
+                "center": (center_x, center_z),
+                "front": front,
+                "rear": rear,
+                "tangent": (tangent_x, tangent_z),
+                "road_distance": road[0],
+            }
+        )
+
+    selected = []
+    for candidate in sorted(candidates, key=lambda item: (item["id"] * 2654435761) & 0xFFFFFFFF):
+        if any(
+            math.hypot(candidate["center"][0] - other["center"][0], candidate["center"][1] - other["center"][1]) < 22.0
+            for other in selected
+        ):
+            continue
+        selected.append(candidate)
+        if len(selected) >= 72:
+            break
+    if len(selected) < 35:
+        raise SystemExit(f"ERROR: found only {len(selected)} safe residential-yard locations; refusing to place furniture.")
+
+    additions: list[dict[str, float | str]] = []
+    occupied_bins = existing_bins[:]
+    occupied_recycling = existing_recycling[:]
+    for candidate in selected:
+        rear_x, rear_z = candidate["rear"]
+        front_x, front_z = candidate["front"]
+        tangent_x, tangent_z = candidate["tangent"]
+        seed = (candidate["id"] * 2246822519) & 0xFFFFFFFF
+        additions.append({"x": round(rear_x, 1), "z": round(rear_z, 1), "k": "bench", "src": YARD_POINT_SOURCE})
+        additions.append(
+            {
+                "x": round(front_x, 1),
+                "z": round(front_z, 1),
+                "k": "residential_postbox",
+                "src": YARD_POINT_SOURCE,
+            }
+        )
+        if seed % 100 < 52:
+            bin_position = (rear_x + tangent_x * 2.4, rear_z + tangent_z * 2.4)
+            if clear_of_features(*bin_position, 1.2) and all(
+                math.hypot(bin_position[0] - x, bin_position[1] - z) >= 4.5 for x, z in occupied_bins
+            ):
+                additions.append(
+                    {"x": round(bin_position[0], 1), "z": round(bin_position[1], 1), "k": "bin", "src": YARD_POINT_SOURCE}
+                )
+                occupied_bins.append(bin_position)
+        if seed % 100 < 24:
+            recycling_position = (front_x - tangent_x * 2.2, front_z - tangent_z * 2.2)
+            if clear_of_features(*recycling_position, 1.1) and all(
+                math.hypot(recycling_position[0] - x, recycling_position[1] - z) >= 18.0
+                for x, z in occupied_recycling
+            ):
+                additions.append(
+                    {
+                        "x": round(recycling_position[0], 1),
+                        "z": round(recycling_position[1], 1),
+                        "k": "recycling",
+                        "src": YARD_POINT_SOURCE,
+                    }
+                )
+                occupied_recycling.append(recycling_position)
+
+    counts = {kind: sum(point["k"] == kind for point in additions) for kind in (
+        "bench",
+        "residential_postbox",
+        "bin",
+        "recycling",
+    )}
+    if counts["bench"] < 35 or counts["residential_postbox"] != counts["bench"] or counts["bin"] < 12:
+        raise SystemExit(f"ERROR: residential-yard furniture coverage is incomplete: {counts}.")
+    return additions
+
+
 def decode_world_map() -> tuple[dict, str]:
     text = read_text_preserve_lines(WORLD_MAP)
     match = re.fullmatch(r"var e=`([^`]*)`;export\{e as t\};\s*", text)
@@ -299,6 +575,24 @@ def ensure_precache_revision(sw_text: str, url: str, artifact: Path) -> str:
 
 
 def main() -> None:
+    index_path = DIST / "index.html"
+    not_found_path = DIST / "404.html"
+    index_text = read_text_preserve_lines(index_path)
+    badge = (
+        '<div id="world-upgrade-badge" role="status" aria-label="Rozbudowa świata Chełmek">'
+        '<span>ŚWIAT CHEŁMEK+</span><strong>185 nowych obiektów</strong></div>'
+    )
+    if badge not in index_text:
+        if index_text.count('<div id="root"></div>') != 1:
+            raise SystemExit("ERROR: cannot locate the unique app root for the visible world upgrade badge.")
+        index_text = index_text.replace(
+            '<div id="root"></div>',
+            f'<div id="root"></div>\n      {badge}',
+            1,
+        )
+        write_text_preserve_lines(index_path, index_text)
+    write_text_preserve_lines(not_found_path, index_text)
+
     engine_text = read_text_preserve_lines(ENGINE)
     engine_changes = 0
 
@@ -334,22 +628,35 @@ def main() -> None:
     )
     engine_changes += int(changed)
 
+    engine_text, changed = replace_once_or_already(
+        engine_text,
+        "else if(e===`bin`)f(`bin`,t.x,t.z,p(t.x,t.z,0));else if(e===`recycling`)",
+        "else if(e===`bin`)f(`bin`,t.x,t.z,p(t.x,t.z,0));else if(e===`residential_postbox`)f(`postBox`,t.x,t.z,p(t.x,t.z,0));else if(e===`recycling`)",
+        "residential postbox model",
+    )
+    engine_changes += int(changed)
+
     chimney_anchor = "this.cleanupFns.push(()=>{for(let e of zi)e.dispose();for(let e of Bi)e.dispose()});let Ui="
     chimney_replacement = (
         "this.cleanupFns.push(()=>{for(let e of zi)e.dispose();for(let e of Bi)e.dispose()});"
         + BATA_CHIMNEY_PATCH
         + "let Ui="
     )
-    engine_text, changed = replace_once_or_already(
-        engine_text,
-        chimney_anchor,
-        chimney_replacement,
-        "Bata chimney model",
-    )
+    if engine_text.count(chimney_anchor) == 1:
+        engine_text = engine_text.replace(chimney_anchor, chimney_replacement, 1)
+        changed = True
+    elif engine_text.count(chimney_anchor) == 0 and "BATA_CHIMNEY_ARTIFACT_HOTFIX_V1" in engine_text:
+        changed = False
+    else:
+        raise SystemExit(
+            "ERROR: expected one known Bata chimney insertion point or the existing chimney model."
+        )
     engine_changes += int(changed)
 
     data, original_map_text = decode_world_map()
-    additions = missing_crossing_points(data)
+    crossing_additions = missing_crossing_points(data)
+    yard_additions = residential_yard_points(data)
+    additions = crossing_additions + yard_additions
     if additions:
         data["points"].extend(additions)
         map_text = encode_world_map(data)
@@ -362,6 +669,12 @@ def main() -> None:
         write_text_preserve_lines(WORLD_MAP, map_text)
 
     sw_text = read_text_preserve_lines(SERVICE_WORKER)
+    sw_text = update_precache_revision(sw_text, "index.html", index_path)
+    sw_text = update_precache_revision(
+        sw_text,
+        "assets/chelmek-layout-fix.css",
+        DIST / "assets" / "chelmek-layout-fix.css",
+    )
     sw_text = update_precache_revision(sw_text, "assets/chelmekEngine-BnsjoO4I.js", ENGINE)
     sw_text = update_precache_revision(sw_text, "assets/world-map-data-Deg91p2Q.js", WORLD_MAP)
     sw_text = ensure_precache_revision(
@@ -372,7 +685,8 @@ def main() -> None:
     write_text_preserve_lines(SERVICE_WORKER, sw_text)
 
     print(f"Engine hotfix snippets applied: {engine_changes} (0 means already present).")
-    print(f"Missing crossing centers added: {len(additions)} (0 means already present).")
+    print(f"Missing crossing centers added: {len(crossing_additions)} (0 means already present).")
+    print(f"Residential yard props added: {len(yard_additions)} (0 means already present).")
     print("Bata chimney model added at the mapped Kolonia Fabryczna Bata footprint.")
     print("Updated Workbox MD5 revisions for the engine and map payload.")
 

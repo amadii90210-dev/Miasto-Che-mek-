@@ -4,6 +4,52 @@
  * Keep the action button reachable on short screens and prevent the optional
  * YouTube preview from covering it while a character can be started.
  */
+#world-upgrade-badge {
+  position: fixed;
+  z-index: 2147483000;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 28px);
+  min-height: 34px;
+  padding: 7px 10px;
+  border: 1px solid rgba(244, 193, 99, 0.48);
+  border-radius: 8px;
+  background: rgba(10, 14, 18, 0.88);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+  color: #f3ead7;
+  font-family: "Outfit", system-ui, sans-serif;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+}
+
+#world-upgrade-badge span {
+  color: #f4c163;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+#world-upgrade-badge strong {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  #world-upgrade-badge {
+    top: 8px;
+    right: 8px;
+    min-height: 30px;
+  }
+
+  #world-upgrade-badge strong {
+    font-size: 11px;
+  }
+}
+
 @media (max-height: 900px) {
   @supports selector(body:has([data-testid="start-game-btn"])) {
     body:has([data-testid="start-game-btn"])

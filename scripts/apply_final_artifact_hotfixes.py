@@ -33,114 +33,6 @@ MOTOR_ROAD_KINDS = {
     "track",
 }
 
-BATA_CHIMNEY_PATCH = r"""
-{
-const __bataChimneyGroup=new b();
-__bataChimneyGroup.name=`BATA_CHIMNEY_ARTIFACT_HOTFIX_V1`;
-const __bataBrick=new he({color:0xffffff,roughness:.94,metalness:.01});
-const __bataTrim=new he({color:0xc2b8a4,roughness:.9,metalness:.02});
-const __bataDark=new he({color:0x282522,roughness:.96,metalness:.02});
-const __bataFrustum=(rb,rt,height,segments,material,y,repeatY)=>{
-const geometry=new ee();
-const positions=new Float32Array((segments+1)*6);
-const uvs=new Float32Array((segments+1)*4);
-const indices=[];
-for(let i=0;i<=segments;i++){
-const angle=i/segments*Math.PI*2;
-for(let row=0;row<2;row++){
-const radius=row?rt:rb,index=i*2+row;
-positions[index*3]=Math.cos(angle)*radius;
-positions[index*3+1]=row*height;
-positions[index*3+2]=Math.sin(angle)*radius;
-uvs[index*2]=i/segments*5;
-uvs[index*2+1]=row*repeatY;
-}
-}
-for(let i=0;i<segments;i++){
-const lower=i*2,next=lower+2;
-indices.push(lower,lower+1,next,next,lower+1,next+1);
-}
-geometry.setAttribute(`position`,new be(positions,3));
-geometry.setAttribute(`uv`,new be(uvs,2));
-geometry.setIndex(indices);
-geometry.computeVertexNormals();
-const mesh=new H(geometry,material);
-mesh.position.y=y;
-mesh.castShadow=true;
-mesh.receiveShadow=true;
-__bataChimneyGroup.add(mesh);
-return mesh;
-};
-__bataFrustum(4.6,4.05,3.5,24,__bataBrick,0,1.1);
-__bataFrustum(4.05,2.35,36,32,__bataBrick,3.5,12.8);
-__bataFrustum(2.76,2.68,.7,32,__bataTrim,32.1,.25);
-__bataFrustum(2.62,2.55,.65,32,__bataTrim,33.05,.25);
-__bataFrustum(2.48,2.62,1.1,32,__bataBrick,39.5,.4);
-const __bataTop=new ee();
-const __bataTopPositions=[0,0,0],__bataTopUvs=[.5,.5],__bataTopIndices=[];
-for(let i=0;i<=32;i++){
-const angle=i/32*Math.PI*2;
-__bataTopPositions.push(Math.cos(angle)*2.1,0,Math.sin(angle)*2.1);
-__bataTopUvs.push(.5+Math.cos(angle)*.5,.5+Math.sin(angle)*.5);
-if(i>0)__bataTopIndices.push(0,i+1,i);
-}
-__bataTop.setAttribute(`position`,new be(new Float32Array(__bataTopPositions),3));
-__bataTop.setAttribute(`uv`,new be(new Float32Array(__bataTopUvs),2));
-__bataTop.setIndex(__bataTopIndices);
-__bataTop.computeVertexNormals();
-const __bataOpening=new H(__bataTop,__bataDark);
-__bataOpening.position.y=40.6;
-__bataChimneyGroup.add(__bataOpening);
-const __bataSmoke=[];
-for(let i=0;i<4;i++){
-const material=new he({color:0x62686b,roughness:1,transparent:true,opacity:.12,depthWrite:false});
-const puff=new H(new D(1,12,8),material);
-puff.userData.gtaoIgnore=true;
-__bataChimneyGroup.add(puff);
-__bataSmoke.push({mesh:puff,material,index:i});
-}
-const __bataX=-168.9,__bataZ=-43.5;
-__bataChimneyGroup.position.set(__bataX,Rn(__bataX,__bataZ,1e9)+6.5,__bataZ);
-L.add(__bataChimneyGroup);
-let __bataBrickTexture=null,__bataImage=new Image();
-__bataImage.onload=()=>{
-if(this.disposed)return;
-__bataBrickTexture=new ChimneyCanvasTexture(__bataImage);
-__bataBrickTexture.colorSpace=`srgb`;
-__bataBrickTexture.wrapS=__bataBrickTexture.wrapT=1000;
-__bataBrickTexture.anisotropy=Math.min(8,v.capabilities.getMaxAnisotropy());
-__bataBrickTexture.needsUpdate=true;
-__bataBrick.map=__bataBrickTexture;
-__bataBrick.needsUpdate=true;
-};
-__bataImage.onerror=()=>console.error(`[ChelmekEngine] Failed to load local Bata chimney brick texture.`);
-__bataImage.src=new URL(`./tex_brick_facade_1796678363207-DA8r6q_i.jpg`,import.meta.url).href;
-let __bataSmokeRaf=0;
-const __bataAnimateSmoke=()=>{
-if(this.disposed)return;
-const time=performance.now()*.001;
-for(const puff of __bataSmoke){
-const phase=(time*.095+puff.index*.25)%1;
-puff.mesh.position.set(Math.sin(time*.22+puff.index)*.35,40.8+phase*6,Math.cos(time*.18+puff.index)*.28);
-puff.mesh.scale.setScalar(.65+phase*1.55);
-puff.material.opacity=(1-phase)*.15;
-}
-__bataSmokeRaf=requestAnimationFrame(__bataAnimateSmoke);
-};
-__bataSmokeRaf=requestAnimationFrame(__bataAnimateSmoke);
-this.cleanupFns.push(()=>{
-cancelAnimationFrame(__bataSmokeRaf);
-L.remove(__bataChimneyGroup);
-__bataChimneyGroup.traverse(object=>object.geometry?.dispose());
-__bataBrickTexture?.dispose();
-__bataBrick.dispose();
-__bataTrim.dispose();
-__bataDark.dispose();
-for(const puff of __bataSmoke)puff.material.dispose();
-});
-}
-"""
-
 
 def read_text_preserve_lines(path: Path) -> str:
     with path.open("r", encoding="utf-8", newline="") as handle:
@@ -281,23 +173,6 @@ def update_precache_revision(sw_text: str, url: str, artifact: Path) -> str:
     return updated
 
 
-def ensure_precache_revision(sw_text: str, url: str, artifact: Path) -> str:
-    digest = hashlib.md5(artifact.read_bytes()).hexdigest()
-    pattern = re.compile(
-        r'("url"\s*:\s*"' + re.escape(url) + r'",\s*"revision"\s*:\s*)(?:null|"[a-f0-9]{32}")'
-    )
-    updated, count = pattern.subn(lambda match: match.group(1) + f'"{digest}"', sw_text)
-    if count == 1:
-        return updated
-    if count != 0:
-        raise SystemExit(f"ERROR: expected at most one Workbox entry for {url}; found {count}.")
-    marker = "workbox.precacheAndRoute(["
-    if sw_text.count(marker) != 1:
-        raise SystemExit("ERROR: cannot locate the unique Workbox precache manifest.")
-    entry = json.dumps({"url": url, "revision": digest}, separators=(",", ":")) + ","
-    return sw_text.replace(marker, marker + entry, 1)
-
-
 def main() -> None:
     engine_text = read_text_preserve_lines(ENGINE)
     engine_changes = 0
@@ -326,28 +201,6 @@ def main() -> None:
         engine_text, changed = replace_once_or_already(engine_text, old, new, label)
         engine_changes += int(changed)
 
-    engine_text, changed = replace_once_or_already(
-        engine_text,
-        'zt as Ee}from"./three-core-CtpHVYLo.js"',
-        'zt as Ee,f as ChimneyCanvasTexture}from"./three-core-CtpHVYLo.js"',
-        "Bata chimney canvas texture import",
-    )
-    engine_changes += int(changed)
-
-    chimney_anchor = "this.cleanupFns.push(()=>{for(let e of zi)e.dispose();for(let e of Bi)e.dispose()});let Ui="
-    chimney_replacement = (
-        "this.cleanupFns.push(()=>{for(let e of zi)e.dispose();for(let e of Bi)e.dispose()});"
-        + BATA_CHIMNEY_PATCH
-        + "let Ui="
-    )
-    engine_text, changed = replace_once_or_already(
-        engine_text,
-        chimney_anchor,
-        chimney_replacement,
-        "Bata chimney model",
-    )
-    engine_changes += int(changed)
-
     data, original_map_text = decode_world_map()
     additions = missing_crossing_points(data)
     if additions:
@@ -364,16 +217,10 @@ def main() -> None:
     sw_text = read_text_preserve_lines(SERVICE_WORKER)
     sw_text = update_precache_revision(sw_text, "assets/chelmekEngine-BnsjoO4I.js", ENGINE)
     sw_text = update_precache_revision(sw_text, "assets/world-map-data-Deg91p2Q.js", WORLD_MAP)
-    sw_text = ensure_precache_revision(
-        sw_text,
-        "assets/tex_brick_facade_1796678363207-DA8r6q_i.jpg",
-        DIST / "assets" / "tex_brick_facade_1796678363207-DA8r6q_i.jpg",
-    )
     write_text_preserve_lines(SERVICE_WORKER, sw_text)
 
     print(f"Engine hotfix snippets applied: {engine_changes} (0 means already present).")
     print(f"Missing crossing centers added: {len(additions)} (0 means already present).")
-    print("Bata chimney model added at the mapped Kolonia Fabryczna Bata footprint.")
     print("Updated Workbox MD5 revisions for the engine and map payload.")
 
 

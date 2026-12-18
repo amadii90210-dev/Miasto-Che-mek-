@@ -56,15 +56,10 @@ def validate_artifact_hotfixes() -> None:
         "mn?14e3:36e3",
         "mn?600:1400",
         "mn?4e3:10e3",
-        "BATA_CHIMNEY_ARTIFACT_HOTFIX_V1",
-        'new URL(`./tex_brick_facade_1796678363207-DA8r6q_i.jpg`,import.meta.url)',
-        "const __bataX=-168.9,__bataZ=-43.5",
     )
     missing = [marker for marker in markers if marker not in engine]
     if missing:
         raise SystemExit("ERROR: final-game engine hotfix markers are missing: " + ", ".join(missing))
-    if not (DIST / "assets" / "tex_brick_facade_1796678363207-DA8r6q_i.jpg").is_file():
-        raise SystemExit("ERROR: the local brick texture required by the Bata chimney model is missing.")
 
     text = WORLD_MAP.read_text(encoding="utf-8")
     match = re.fullmatch(r"var e=`([^`]*)`;export\{e as t\};\s*", text)
@@ -121,10 +116,6 @@ def main() -> None:
     require_precache_revision("assets/chelmek-layout-fix.css", LAYOUT_FIX)
     require_precache_revision("assets/chelmekEngine-BnsjoO4I.js", ENGINE)
     require_precache_revision("assets/world-map-data-Deg91p2Q.js", WORLD_MAP)
-    require_precache_revision(
-        "assets/tex_brick_facade_1796678363207-DA8r6q_i.jpg",
-        DIST / "assets" / "tex_brick_facade_1796678363207-DA8r6q_i.jpg",
-    )
     validate_artifact_hotfixes()
 
     if not (DIST / ".nojekyll").is_file():
@@ -135,7 +126,7 @@ def main() -> None:
         raise SystemExit("ERROR: dist/404.html must mirror the final index.html for Pages fallback.")
 
     print(f"OK: validated {len(parser.references)} HTML references in {INDEX.relative_to(ROOT)}")
-    print("OK: final-game geometry and Bata chimney hotfixes, Workbox revisions, .nojekyll and 404.html are consistent")
+    print("OK: final-game geometry hotfixes, Workbox revisions, .nojekyll and 404.html are consistent")
 
 
 if __name__ == "__main__":

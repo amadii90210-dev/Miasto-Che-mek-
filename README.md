@@ -18,6 +18,8 @@ W odpowiedzi na zgłoszenie geometrii dodano kontrolowany hotfix do produkcyjneg
 
 W tym samym skrypcie dodano model 3D komina w lokalizacji Kolonii Fabrycznej Baty, oparty na istniejącym w `dist/assets/` zdjęciu ceglanej elewacji. Model ma zwężany trzon, kamienne opaski, otwór wylotowy i animowany dym. Link do specyfikacji technicznej nie był dostępny podczas przygotowania zmiany, więc proporcje są wizualnym przybliżeniem, a nie zweryfikowanym odwzorowaniem wymiarów komina.
 
+Dodatkowo patcher deterministycznie rozmieścił 72 ławki i skrzynki pocztowe przy posesjach, 29 pojemników na odpady oraz 12 punktów recyklingu. Nowe punkty są wybierane w pobliżu budynków mieszkalnych i z dala od jezdni, wejść oraz istniejących obiektów; pojemniki i ławki mają również sprawdzony dostęp do pozostałych punktów mapy. To rozszerzenie używa istniejącego systemu propsów i modeli GLB, bez nowych zależności ani ciężkiej geometrii.
+
 ## Publikacja
 
 GitHub Actions publikuje wyłącznie sprawdzony katalog `dist/`. Przed uploadem workflow weryfikuje pliki referencjonowane przez `dist/index.html`, hotfixy silnika i mapy, rewizje Workbox, `.nojekyll` i lustrzany `404.html`. Jeśli brakuje `dist/index.html`, workflow kończy się błędem zamiast publikować inny wariant gry. Kontrolę można wykonać lokalnie:

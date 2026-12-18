@@ -49,6 +49,16 @@ def require_precache_revision(path: str, artifact: Path) -> None:
 
 
 def validate_artifact_hotfixes() -> None:
+    html = INDEX.read_text(encoding="utf-8")
+    badge_markers = (
+        'id="world-upgrade-badge"',
+        "ŚWIAT CHEŁMEK+",
+        "185 nowych obiektów",
+    )
+    missing_badge = [marker for marker in badge_markers if marker not in html]
+    if missing_badge:
+        raise SystemExit("ERROR: visible world-upgrade badge markers are missing: " + ", ".join(missing_badge))
+
     engine = ENGINE.read_text(encoding="utf-8")
     markers = (
         "miter=1/Math.max(.5,dx*y+dz*b)",
@@ -59,6 +69,7 @@ def validate_artifact_hotfixes() -> None:
         "BATA_CHIMNEY_ARTIFACT_HOTFIX_V1",
         'new URL(`./tex_brick_facade_1796678363207-DA8r6q_i.jpg`,import.meta.url)',
         "const __bataX=-168.9,__bataZ=-43.5",
+        "else if(e===`residential_postbox`)f(`postBox`",
     )
     missing = [marker for marker in markers if marker not in engine]
     if missing:
@@ -76,10 +87,20 @@ def validate_artifact_hotfixes() -> None:
         raise SystemExit(f"ERROR: cannot decode final-game world-map payload: {exc}") from exc
     crossing_ways = sum(road.get("ft") == "crossing" for road in world.get("roads", []))
     crossing_points = sum(point.get("k") == "crossing" for point in world.get("points", []))
+    yard_points = [point for point in world.get("points", []) if point.get("src") == "residential-yard-v1"]
+    yard_counts = {
+        kind: sum(point.get("k") == kind for point in yard_points)
+        for kind in ("bench", "residential_postbox", "bin", "recycling")
+    }
     if crossing_ways != 42 or crossing_points < 77:
         raise SystemExit(
             f"ERROR: expected 42 crossing ways and at least 77 crossing points; "
             f"found {crossing_ways} and {crossing_points}."
+        )
+    if yard_counts["bench"] < 35 or yard_counts["residential_postbox"] != yard_counts["bench"] or yard_counts["bin"] < 12:
+        raise SystemExit(
+            "ERROR: residential-yard prop coverage is incomplete: "
+            f"{yard_counts}."
         )
 
 

@@ -76,7 +76,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
    * requests for URLs in the manifest.
    * See https://goo.gl/S9QRab
    */
-  workbox.precacheAndRoute([{
+  workbox.precacheAndRoute([{"url":"assets/tex_brick_facade_1796678363207-DA8r6q_i.jpg","revision":"15c264a90ee3e3f11b3d8112146dcc20"},{
     "url": "registerSW.js",
     "revision": "402b66900e731ca748771b6fc5e7a068"
   }, {
@@ -90,7 +90,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "f2971d4244134c96ef6c75f4a4a121c9"
   }, {
     "url": "index.html",
-    "revision": "aae0fde8355fd64641897a0b97fefed8"
+    "revision": "a9985f81f9ebf2269666306c0977d083"
   }, {
     "url": "icon.svg",
     "revision": "848d6efd102384e9ece166d12e7c7dd5"
@@ -108,7 +108,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "69b56a1d86b226ea41399f572eccc9ce"
   }, {
     "url": "assets/world-map-data-Deg91p2Q.js",
-    "revision": "0e50a97744ad9573638ae034d5db3535"
+    "revision": "60b6d9534b0a6b191a1e06bf8964ad6c"
   }, {
     "url": "assets/three-extras-AHY7KpMl.js",
     "revision": null
@@ -126,7 +126,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": null
   }, {
     "url": "assets/chelmek-layout-fix.css",
-    "revision": "b2189518fdef5aef73d45aa43b7182ff"
+    "revision": "749ecc3e33a493d443fc698594418ecf"
   }, {
     "url": "assets/firebase-vendor-B6n8hXnX.js",
     "revision": null
@@ -138,7 +138,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": null
   }, {
     "url": "assets/chelmekEngine-BnsjoO4I.js",
-    "revision": "962999519a090c7bb312b7c9dde81425"
+    "revision": "1ab591b705b6b6352e80eca80ddd2fc6"
   }, {
     "url": "assets/chelmekData-2b_Bl3lZ.js",
     "revision": null

@@ -16,8 +16,6 @@ Czytelna poprawka układu ekranu wyboru postaci znajduje się w [`dist/assets/ch
 
 W odpowiedzi na zgłoszenie geometrii dodano kontrolowany hotfix do produkcyjnego `dist/`: korektę miterów chodników, dopasowanie wysokości przejść do terenu, siedem brakujących punktów zebr wyliczonych z przecięć linii OSM z jezdniami oraz łagodniejsze limity upraszczania modeli pojazdów. Odtwarza go [`scripts/apply_final_artifact_hotfixes.py`](scripts/apply_final_artifact_hotfixes.py); skrypt ma asercje dla konkretnego buildu i aktualizuje rewizje Workbox. To nadal zmiana skompilowanego artefaktu, nie odzyskane ani nowe źródła gry. Po odzyskaniu oryginalnego projektu należy przenieść poprawki do źródeł i wykonać normalny build.
 
-W tym samym skrypcie dodano model 3D komina w lokalizacji Kolonii Fabrycznej Baty, oparty na istniejącym w `dist/assets/` zdjęciu ceglanej elewacji. Model ma zwężany trzon, kamienne opaski, otwór wylotowy i animowany dym. Link do specyfikacji technicznej nie był dostępny podczas przygotowania zmiany, więc proporcje są wizualnym przybliżeniem, a nie zweryfikowanym odwzorowaniem wymiarów komina.
-
 ## Publikacja
 
 ## Mechanika lokalnych gangów
